@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GTS 300 live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14110d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#14110d;--cream:#efe6cf;--cream2:#e0d3b2;--ink:#2b241b;--ink2:#6b5d48;--needle:#c8372d;--mint:#a9d3c4;
+ --chrome1:#f4f6f7;--chrome2:#9aa3aa;--chrome3:#5d656c;--green:#3fd47c;--amber:#ffb23f;--red:#ff4a3d;--blue:#4aa8ff;
+ --cond:"sans-serif-condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--cream);font:15px/1.35 var(--cond)}
+body{padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 16px);max-width:540px;margin:0 auto;
+ background:radial-gradient(ellipse at 50% 18%,#2a2219 0%,#14110d 62%) fixed}
+header{display:flex;align-items:center;gap:10px;padding:14px 2px 6px}
+.brand{flex:1;line-height:1}
+.brand b{display:block;font-size:22px;letter-spacing:.22em;font-weight:700;color:var(--cream)}
+.brand span{font-size:10.5px;letter-spacing:.34em;color:var(--mint)}
+.pill{display:flex;align-items:center;gap:6px;font-size:12px;color:#b9ad93;border:1px solid #3a3127;border-radius:999px;padding:5px 10px;background:#1c1813}
+.led{width:8px;height:8px;border-radius:50%;background:#4a4036;flex:none}
+.led.on{background:var(--green);box-shadow:0 0 8px var(--green)}.led.warn{background:var(--amber)}.led.off{background:var(--red)}
+button{font:600 14px var(--cond);letter-spacing:.06em;color:var(--ink);background:linear-gradient(180deg,#f6efdc,#d9cba7);
+ border:1px solid #8d7f62;border-radius:12px;padding:9px 14px;cursor:pointer;box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 2px 6px rgba(0,0,0,.4)}
+button.ghost{background:#1f1a14;color:var(--cream);border-color:#463b2e;box-shadow:none}
+button:active{transform:scale(.97)}
+.msg{margin:8px 0;padding:10px 12px;border-radius:14px;background:#2a1f12;border:1px solid #5a4322;color:#f3d6a6;font-size:13px;display:none}
+.main{position:relative;margin:6px auto 0;width:min(100%,460px)}
+.main svg{display:block;width:100%;height:auto;filter:drop-shadow(0 14px 24px rgba(0,0,0,.6))}
+.gps{position:absolute;right:2px;top:2px;font-size:11px;color:#8f846e;letter-spacing:.06em}
+.subs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.sub{position:relative;text-align:center}
+.sub svg{display:block;width:100%;height:auto;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}
+.lamps{display:flex;justify-content:space-between;gap:6px;margin:12px 0 0;padding:10px 12px;border-radius:18px;
+ background:linear-gradient(180deg,#1d1914,#15120e);border:1px solid #33291f;box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+.lamp{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10px;letter-spacing:.14em;color:#7d725f}
+.lamp i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 40% 35%,#3a332b,#1b1712 70%);
+ border:2px solid #4c4337;color:#5d5346;transition:background .25s,color .25s,box-shadow .25s}
+.lamp i svg{width:22px;height:22px}
+.lamp.green i{color:#d8ffe8;background:radial-gradient(circle at 40% 35%,#7dfcb0,#169a4e 72%);box-shadow:0 0 16px rgba(63,212,124,.65);border-color:#8fe7b5}
+.lamp.amber i{color:#fff4dc;background:radial-gradient(circle at 40% 35%,#ffd88a,#c97a07 72%);box-shadow:0 0 16px rgba(255,178,63,.6);border-color:#ffd38a}
+.lamp.red i{color:#ffe6e3;background:radial-gradient(circle at 40% 35%,#ff9a8f,#b4140b 72%);box-shadow:0 0 16px rgba(255,74,61,.65);border-color:#ff9d93}
+.lamp.blue i{color:#e6f3ff;background:radial-gradient(circle at 40% 35%,#9fd0ff,#1b5fb0 72%);box-shadow:0 0 16px rgba(74,168,255,.6);border-color:#a8d3ff}
+.lamp.green b,.lamp.amber b,.lamp.red b,.lamp.blue b{color:var(--cream)}
+.lamp b{font-weight:600}
+.spin{animation:spin 1s linear infinite;transform-origin:50% 50%}@keyframes spin{to{transform:rotate(360deg)}}
+.panel{margin-top:12px;border-radius:18px;padding:6px 14px;color:var(--ink);
+ background:linear-gradient(180deg,#f3ebd6,#e3d6b6);border:3px solid #b9bfc4;box-shadow:0 0 0 1px #4d555b,0 10px 22px rgba(0,0,0,.5),inset 0 2px 6px rgba(0,0,0,.12)}
+.rows{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid rgba(43,36,27,.14)}
+.row:nth-last-child(-n+2){border-bottom:none}
+.row span{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink2)}
+.row b{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row b small{font-size:11px;font-weight:400;color:var(--ink2);margin-left:2px}
+.row.stale b{color:#a99c82}
+.actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.foot{color:#7d725f;font-size:11px;text-align:center;margin-top:12px;letter-spacing:.04em}
+</style></head><body>
+<header>
+ <div class="brand"><b>GTS 300</b><span>K-LINE LIVE</span></div>
+ <div class="pill"><span class="led" id="bleLed"></span><span id="bleTxt">not connected</span></div>
+ <button id="connect">Connect</button>
+</header>
+<div class="msg" id="msg"></div>
+
+<div class="main"><svg viewBox="0 0 200 200" id="speedo"></svg><div class="gps" id="gps">GPS off</div></div>
+<div class="subs">
+ <div class="sub"><svg viewBox="0 0 200 200" id="g_rpm"></svg></div>
+ <div class="sub"><svg viewBox="0 0 200 200" id="g_temp"></svg></div>
+ <div class="sub"><svg viewBox="0 0 200 200" id="g_bat"></svg></div>
+</div>
+
+<div class="lamps">
+ <div class="lamp" id="l_fan"><i><svg viewBox="0 0 24 24" id="fanIcon"><g fill="currentColor"><circle cx="12" cy="12" r="2.2"/>
+  <path d="M12 9.8c-.2-3 .6-6.3 3.4-6.6 2.2-.2 3 2.5 1.2 4-1.3 1-3 1.7-4.6 2.6z"/><path d="M14.2 12c3-.2 6.3.6 6.6 3.4.2 2.2-2.5 3-4 1.2-1-1.3-1.7-3-2.6-4.6z"/>
+  <path d="M12 14.2c.2 3-.6 6.3-3.4 6.6-2.2.2-3-2.5-1.2-4 1.3-1 3-1.7 4.6-2.6z"/><path d="M9.8 12c-3 .2-6.3-.6-6.6-3.4-.2-2.2 2.5-3 4-1.2 1 1.3 1.7 3 2.6 4.6z"/></g></svg></i><b id="t_fan">FAN</b></div>
+ <div class="lamp" id="l_stop"><i><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3.5v8"/><path d="M6.4 7a7.8 7.8 0 1 0 11.2 0"/></g></svg></i><b id="t_stop">RUN</b></div>
+ <div class="lamp" id="l_lambda"><i><svg viewBox="0 0 24 24"><path d="M7 4h2.5l7.5 16h-2.6l-3.1-6.8L8.4 20H5.8l4.6-9.4L8.6 6.6H7z" fill="currentColor"/></svg></i><b id="t_lambda">λ</b></div>
+ <div class="lamp" id="l_immo"><i><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></g></svg></i><b>IMMO</b></div>
+ <div class="lamp" id="l_sync"><i><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></g></svg></i><b>SYNC</b></div>
+ <div class="lamp" id="l_ecu"><i><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></g></svg></i><b>ECU</b></div>
+</div>
+
+<div class="panel"><div class="rows" id="rows"></div></div>
+
+<div class="actions">
+ <button class="ghost" id="gpsBtn">Start GPS</button>
+ <button class="ghost" id="tripReset">Reset trip</button>
+ <button class="ghost" id="demo">Demo data</button>
+</div>
+<div class="foot">Engine data from the ECU over Bluetooth · speed and trip from the phone's GPS · greyed = no update in 6 s</div>
+
+<script>
+'use strict';
+const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const STALE=6000;
+const V={};                       // key -> {v: number|string, t: ms}
+const $=id=>document.getElementById(id);
+let device=null, wantConnected=false, demoTimer=null, wakeLock=null;
+
+// ---------- incoming data ----------
+function ingest(text){
+  const now=Date.now();
+  for(const tok of text.split(/[;\n]/)){
+    const i=tok.indexOf('='); if(i<1) continue;
+    const k=tok.slice(0,i).trim(), raw=tok.slice(i+1).trim();
+    V[k]={v:/^-?\d+(\.\d+)?$/.test(raw)?parseFloat(raw):raw, s:raw, t:now};
+  }
+}
+const val=k=>{const e=V[k]; return e&&Date.now()-e.t<STALE?e.v:undefined;};
+const raw=k=>{const e=V[k]; return e&&Date.now()-e.t<STALE?e.s:undefined;};  // text as sent (hex bytes)
+
+// ---------- Bluetooth ----------
+function setBle(state,text){ $('bleLed').className='led '+state; $('bleTxt').textContent=text; }
+function showMsg(t){ const m=$('msg'); m.textContent=t||''; m.style.display=t?'block':'none'; }
+async function connect(){
+  if(!navigator.bluetooth){ showMsg('Bluetooth is not available here. Open this page in Chrome on Android, over https:// (for example GitHub Pages).'); return; }
+  try{
+    device=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'VESPA'},{services:[NUS]}],optionalServices:[NUS]});
+    device.addEventListener('gattserverdisconnected',onDisconnect);
+    wantConnected=true; stopDemo(); await openGatt();
+  }catch(e){ if(e.name!=='NotFoundError') showMsg('Could not connect: '+e.message); }
+}
+async function openGatt(){
+  setBle('warn','connecting…');
+  const server=await device.gatt.connect();
+  const ch=await (await server.getPrimaryService(NUS)).getCharacteristic(NUS_TX);
+  ch.addEventListener('characteristicvaluechanged',e=>ingest(new TextDecoder().decode(e.target.value)));
+  await ch.startNotifications();
+  setBle('on',device.name||'connected'); showMsg(''); $('connect').textContent='Disconnect'; keepAwake();
+}
+async function onDisconnect(){
+  setBle('off','reconnecting…'); $('connect').textContent='Connect';
+  for(let i=0;wantConnected&&i<20;i++){
+    await new Promise(r=>setTimeout(r,Math.min(1000*(i+1),5000)));
+    try{ await openGatt(); return; }catch(e){}
+  }
+  if(wantConnected) setBle('off','lost');
+}
+$('connect').onclick=()=>{
+  if(device&&device.gatt.connected){ wantConnected=false; device.gatt.disconnect(); setBle('','not connected'); $('connect').textContent='Connect'; }
+  else connect();
+};
+
+// ---------- screen on ----------
+async function keepAwake(){ try{ if('wakeLock' in navigator&&!wakeLock){ wakeLock=await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>wakeLock=null);} }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&(wantConnected||demoTimer)) keepAwake(); });
+
+// ---------- GPS speed and trip ----------
+let gpsWatch=null, lastFix=null, tripM=+(localStorage.tripM||0), gpsSpeed=null, gpsT=0;
+function dist(a,b){const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r,
+  h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h));}
+function startGps(){
+  if(!navigator.geolocation){ showMsg('No GPS available in this browser.'); return; }
+  if(gpsWatch!==null) return;
+  $('gps').textContent='GPS searching…'; $('gpsBtn').textContent='GPS on';
+  gpsWatch=navigator.geolocation.watchPosition(p=>{
+    const c=p.coords, fix={lat:c.latitude,lon:c.longitude,t:p.timestamp,acc:c.accuracy};
+    let s=c.speed;                                   // m/s, can be null
+    if(s==null&&lastFix&&fix.t>lastFix.t) s=dist(lastFix,fix)/((fix.t-lastFix.t)/1000);
+    gpsSpeed=s==null?null:s*3.6; gpsT=Date.now();
+    if(lastFix&&c.accuracy<30&&gpsSpeed>3){ tripM+=dist(lastFix,fix); localStorage.tripM=tripM; }
+    lastFix=fix;
+    $('gps').textContent='GPS ±'+Math.round(c.accuracy)+' m';
+  },e=>{ $('gps').textContent='GPS '+(e.code===1?'denied':'no fix'); },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+  keepAwake();
+}
+$('gpsBtn').onclick=startGps;
+$('tripReset').onclick=()=>{ tripM=0; localStorage.tripM=0; };
+
+// ---------- demo data (no ESP32 needed) ----------
+function stopDemo(){ if(demoTimer){ clearInterval(demoTimer); demoTimer=null; $('demo').textContent='Demo data'; } }
+$('demo').onclick=()=>{
+  if(demoTimer){ stopDemo(); return; }
+  let t=0; $('demo').textContent='Stop demo';
+  demoTimer=setInterval(()=>{
+    t+=0.25; const rev=(Math.sin(t/3)+1)/2, rpm=1700+rev*6500;
+    const lam=500+450*Math.sin(t*2.3), fanRaw=t%40>30?'12':'00';
+    ingest(`ecu=1;mode=sniff;rpm=${rpm.toFixed(0)};water_temp=${(92+6*Math.sin(t/20)).toFixed(0)};battery_voltage=${(13.8+0.3*Math.sin(t)).toFixed(1)};`+
+      `throttle_angle=${(10.7+rev*70).toFixed(1)};lambda_voltage=${lam.toFixed(0)};lambda_correction=${(4*Math.sin(t)).toFixed(1)};`+
+      `injection_time=${(3.1+rev*4).toFixed(3)};actual_advance=${(17+rev*15).toFixed(1)};air_temp=24;min_rpm=1700;`+
+      `fan_relay=${fanRaw};engine_mode=stable out;engine_status=rotative;cycle_4t=synched;synchronized_board=yes;run_off_switch=${t%60>54?'off':'run'};`+
+      `immobiliser=00;lambda_working=working;rich_mixture=${lam>450?'yes':'no'};lean_strength=${lam>450?'no':'yes'};idle_motor_status=open loop;\n`);
+    if(gpsWatch===null){ gpsSpeed=rev*95; gpsT=Date.now(); }
+  },250);
+  keepAwake();
+};
+
+// ---------- drawing ----------
+const NS='http://www.w3.org/2000/svg';
+const P=(cx,cy,a,r)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)];
+function arcPath(a0,a1,r){const[x0,y0]=P(100,100,a0,r),[x1,y1]=P(100,100,a1,r);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;}
+let gid=0;
+/* A round classic dial: chrome bezel, cream face, ticks, numbers, red needle. Returns {set(v), text}. */
+function dial(svg,o){
+  const id='d'+(gid++), ang=v=>o.a0+(o.a1-o.a0)*(Math.max(o.min,Math.min(o.max,v))-o.min)/(o.max-o.min);
+  let s=`<defs>
+   <linearGradient id="${id}c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbfcfd"/><stop offset=".35" stop-color="#a7afb5"/>
+    <stop offset=".55" stop-color="#eef1f3"/><stop offset=".8" stop-color="#6c747a"/><stop offset="1" stop-color="#d9dde0"/></linearGradient>
+   <radialGradient id="${id}f" cx=".45" cy=".38" r=".75"><stop offset="0" stop-color="#f7f0dc"/><stop offset=".75" stop-color="#e7dcbf"/><stop offset="1" stop-color="#cdbf9c"/></radialGradient>
+   <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <circle cx="100" cy="100" r="99" fill="url(#${id}c)"/>
+  <circle cx="100" cy="100" r="92" fill="#3b3f43"/>
+  <circle cx="100" cy="100" r="90" fill="url(#${id}f)"/>`;
+  for(const [from,to,col] of o.zones||[]) s+=`<path d="${arcPath(ang(from),ang(to),o.zr||80)}" stroke="${col}" stroke-width="${o.zw||5}" fill="none"/>`;
+  for(let v=o.min;v<=o.max+1e-9;v+=o.minor){
+    const major=Math.abs(v/o.major-Math.round(v/o.major))<1e-6, a=ang(v);
+    const [x0,y0]=P(100,100,a,86),[x1,y1]=P(100,100,a,major?(o.lt||74):(o.st||80));
+    s+=`<line x1="${x0.toFixed(2)}" y1="${y0.toFixed(2)}" x2="${x1.toFixed(2)}" y2="${y1.toFixed(2)}" stroke="${o.tickCol?o.tickCol(v):'#2b241b'}" stroke-width="${major?2.4:1.1}" stroke-linecap="round"/>`;
+    if(major&&o.label){const t=o.label(v); if(t!==''){const[tx,ty]=P(100,100,a,o.lr||60);
+      s+=`<text x="${tx.toFixed(2)}" y="${(ty+o.fs*.36).toFixed(2)}" font-size="${o.fs}" font-weight="700" fill="${o.labelCol?o.labelCol(v):'#2b241b'}" text-anchor="middle" font-family="sans-serif-condensed,Roboto Condensed,Arial Narrow,sans-serif">${t}</text>`;}}
+  }
+  s+=o.extra||'';
+  s+=`<g id="${id}n" style="transform-origin:100px 100px"><path d="M100 96.6 L${100+(o.nl||80)} 99.4 L${100+(o.nl||80)} 100.6 L100 103.4 L84 101.6 L84 98.4 Z" fill="#c8372d"/></g>
+  <circle cx="100" cy="100" r="${o.hub||9}" fill="url(#${id}c)" stroke="#4a5055" stroke-width="1"/>
+  <circle cx="100" cy="100" r="${(o.hub||9)*.45}" fill="#2b2f33"/>
+  <path d="M30 60 A78 78 0 0 1 170 60 A90 70 0 0 0 30 60Z" fill="url(#${id}g)" opacity=".5"/>`;
+  svg.innerHTML=s;
+  const needle=svg.querySelector('#'+id+'n'); let shown=o.min;
+  return {target:o.min, tick(){ shown+=(this.target-shown)*.25; needle.style.transform=`rotate(${ang(shown)}deg)`; },
+          set(v){ this.target=v==null?o.min:v; }};
+}
+const txt=(x,y,size,id,col,w)=>`<text id="${id}" x="${x}" y="${y}" font-size="${size}" font-weight="${w||700}" fill="${col||'#2b241b'}" text-anchor="middle" font-family="sans-serif-condensed,Roboto Condensed,Arial Narrow,sans-serif" letter-spacing=".02em"></text>`;
+// speedometer 0-140 km/h, odometer drum (trip) and a digital readout in the open bottom
+const SPEEDO=dial($('speedo'),{min:0,max:140,a0:150,a1:390,major:20,minor:5,lt:72,st:81,lr:58,fs:15,nl:80,hub:10,
+  label:v=>v, extra:
+   `<g transform="translate(100 64)"><rect x="-27" y="-9" width="54" height="17" rx="2.5" fill="#1c1a17" stroke="#8a8f93" stroke-width="1.4"/>
+    ${[0,1,2,3,4].map(i=>`<rect x="${-25+i*10.2}" y="-7" width="9" height="13" fill="${i===4?'#f1ece2':'#2a2723'}"/>`).join('')}
+    ${[0,1,2,3,4].map(i=>`<text id="odo${i}" x="${-20.5+i*10.2}" y="3.6" font-size="10.5" font-weight="700" fill="${i===4?'#c8372d':'#f1ece2'}" text-anchor="middle" font-family="monospace">0</text>`).join('')}
+    <text x="0" y="19" font-size="6.5" fill="#6b5d48" text-anchor="middle" letter-spacing=".25em">TRIP KM</text></g>`+
+   txt(100,150,30,'spd','#2b241b')+`<text x="100" y="162" font-size="8" fill="#6b5d48" text-anchor="middle" letter-spacing=".3em">KM/H</text>`});
+// small dials
+const RPMG=dial($('g_rpm'),{min:0,max:10,a0:150,a1:390,major:2,minor:1,lt:70,st:78,lr:54,fs:25,nl:74,
+  zones:[[8.5,10,'#c8372d']],zr:82,zw:7,label:v=>v,tickCol:v=>v>=8.5?'#c8372d':'#2b241b',
+  extra:txt(100,146,31,'rpmv')+`<text x="100" y="170" font-size="17" font-weight="700" fill="#6b5d48" text-anchor="middle" letter-spacing=".18em">RPM</text>`});
+const TEMPG=dial($('g_temp'),{min:40,max:120,a0:200,a1:340,major:20,minor:10,lt:68,st:76,lr:52,fs:26,nl:74,
+  zones:[[40,60,'#3b78c9'],[105,120,'#c8372d']],zr:82,zw:7,label:v=>v===40?'C':v===120?'H':'',labelCol:v=>v===40?'#3b78c9':'#c8372d',
+  extra:txt(100,146,38,'tmpv')+`<text x="100" y="170" font-size="17" font-weight="700" fill="#6b5d48" text-anchor="middle" letter-spacing=".12em">°C</text>`});
+const BATG=dial($('g_bat'),{min:10,max:16,a0:200,a1:340,major:2,minor:1,lt:68,st:76,lr:52,fs:23,nl:74,
+  zones:[[10,11.8,'#c8372d'],[15.2,16,'#c8372d']],zr:82,zw:7,label:v=>v,
+  extra:txt(100,146,38,'batv')+`<text x="100" y="170" font-size="17" font-weight="700" fill="#6b5d48" text-anchor="middle" letter-spacing=".12em">VOLT</text>`});
+
+// data rows on the cream panel
+const ROWS=[['throttle_angle','Throttle','°',1],['injection_time','Injection','ms',2],['actual_advance','Advance','°',1],['lambda_voltage','Lambda','mV',0],
+  ['lambda_correction','λ correction','%',1],['air_temp','Intake air','°C',0],['min_rpm','Idle target','rpm',0],['engine_mode','Engine'],
+  ['idle_motor_status','Idle motor'],['mixture','Mixture']];
+$('rows').innerHTML=ROWS.map(([k,l])=>`<div class="row" id="r_${k}"><span>${l}</span><b id="rv_${k}">--</b></div>`).join('');
+function fanText(h){ if(h===undefined) return; const r=parseInt(h,16); return r&2?'ACTIVE':r&5?'ACTIVE 1':r&8?'REQUEST 2':r&16?'REQUEST 1':r?'0x'+h:'OFF'; }
+function lamp(id,cls){ $(id).className='lamp'+(cls?' '+cls:''); }
+
+function render(){
+  const now=Date.now();
+  // speed (GPS) and trip drum
+  const sp=now-gpsT<5000?gpsSpeed:null;
+  SPEEDO.set(sp==null?0:sp); $('spd').textContent=sp==null?'--':Math.round(sp<2?0:sp);
+  const km=Math.min(9999.9,tripM/1000), d=(Math.floor(km*10)).toString().padStart(5,'0').slice(-5);
+  for(let i=0;i<5;i++) $('odo'+i).textContent=d[i];
+  // dials
+  const r=val('rpm'), w=val('water_temp'), b=val('battery_voltage');
+  RPMG.set(typeof r==='number'?r/1000:null); $('rpmv').textContent=typeof r==='number'?Math.round(r):'--';
+  TEMPG.set(typeof w==='number'?w:null); $('tmpv').textContent=typeof w==='number'?Math.round(w):'--';
+  BATG.set(typeof b==='number'?b:null); $('batv').textContent=typeof b==='number'?b.toFixed(1):'--';
+  for(const g of [SPEEDO,RPMG,TEMPG,BATG]) g.tick();
+  // warning lamps
+  const ft=fanText(raw('fan_relay'));
+  lamp('l_fan',ft===undefined?'':ft.startsWith('ACTIVE')?'green':ft.startsWith('REQUEST')?'amber':'');
+  $('t_fan').textContent=ft===undefined?'FAN':ft.startsWith('ACTIVE')?'FAN ON':ft.startsWith('REQUEST')?'FAN REQ':'FAN OFF';
+  $('fanIcon').classList.toggle('spin',!!ft&&ft.startsWith('ACTIVE'));
+  const rs=val('run_off_switch'); lamp('l_stop',rs==='off'?'red':''); $('t_stop').textContent=rs===undefined?'STOP':String(rs).toUpperCase();
+  const le=val('lambda_sensor_error'), lw=val('lambda_working');
+  lamp('l_lambda',le==='yes'?'amber':lw==='working'?'green':''); $('t_lambda').textContent=le==='yes'?'λ ERROR':lw==='working'?'λ OK':'λ';
+  const im=raw('immobiliser'); lamp('l_immo',im!==undefined&&parseInt(im,16)?'red':'');
+  lamp('l_sync',val('cycle_4t')==='synched'?'green':'');
+  const connected=device&&device.gatt.connected, ecu=val('ecu')===1;
+  lamp('l_ecu',ecu?'blue':connected?'amber':'');
+  // panel rows
+  const mix=val('rich_mixture')==='yes'?'rich':val('lean_strength')==='yes'?'lean':val('rich_mixture')===undefined?undefined:'—';
+  for(const [k,,u,dec] of ROWS){
+    const v=k==='mixture'?mix:val(k), el=$('rv_'+k);
+    $('r_'+k).classList.toggle('stale',v===undefined);
+    if(v===undefined){ el.textContent='--'; continue; }
+    if(typeof v==='number'){ let extra=k==='lambda_voltage'?(v>450?' rich':' lean'):''; el.innerHTML=v.toFixed(dec)+`<small>${u}${extra}</small>`; }
+    else el.textContent=String(v);
+  }
+  if(connected) setBle(ecu?'on':'warn',ecu?(device.name||'live'):'ECU silent');
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+if(!navigator.bluetooth) showMsg('Bluetooth is not available in this browser. Use Chrome on Android over https://. "Demo data" still works.');
+</script>
+</body></html>
