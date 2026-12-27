@@ -153,7 +153,7 @@ function dist(a,b){const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.
 function startGps(){
   if(!navigator.geolocation){ showMsg('No GPS available in this browser.'); return; }
   if(gpsWatch!==null) return;
-  $('gps').textContent='GPS searching…'; $('gpsBtn').textContent='GPS on';
+  showMsg(''); $('gps').textContent='GPS searching…'; $('gpsBtn').textContent='GPS on';
   gpsWatch=navigator.geolocation.watchPosition(p=>{
     const c=p.coords, fix={lat:c.latitude,lon:c.longitude,t:p.timestamp,acc:c.accuracy};
     let s=c.speed;                                   // m/s, can be null
@@ -162,8 +162,23 @@ function startGps(){
     if(lastFix&&c.accuracy<30&&gpsSpeed>3){ tripM+=dist(lastFix,fix); localStorage.tripM=tripM; }
     lastFix=fix;
     $('gps').textContent='GPS ±'+Math.round(c.accuracy)+' m';
-  },e=>{ $('gps').textContent='GPS '+(e.code===1?'denied':'no fix'); },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+    $('gpsBtn').textContent='GPS on';
+  },e=>{
+    if(e.code!==1){ $('gps').textContent='GPS no fix'; return; }   // the watch keeps trying
+    navigator.geolocation.clearWatch(gpsWatch); gpsWatch=null; gpsSpeed=null; lastFix=null;   // so the button can ask again
+    $('gps').textContent='GPS denied'; $('gpsBtn').textContent='Retry GPS';
+    gpsHelp();
+  },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
   keepAwake();
+}
+// two separate locks can refuse: this site in the browser, or the browser app in Android
+async function gpsHelp(){
+  let st=''; try{ st=(await navigator.permissions.query({name:'geolocation'})).state; }catch(e){}
+  const site='tap the icon left of the web address, then Permissions, and allow Location',
+        phone='turn on the phone\'s Location, then in Android Settings > Apps > your browser > Permissions > Location choose "Allow while using" with precise location on';
+  showMsg('GPS refused. '+(st==='denied'?'This site is blocked: '+site+'. If it is already allowed, '+phone
+    :st==='granted'?'The site is allowed, so Android is blocking it: '+phone
+    :'First '+phone+'. Then '+site)+'. Then press Retry GPS.');
 }
 $('gpsBtn').onclick=startGps;
 $('tripReset').onclick=()=>{ tripM=0; localStorage.tripM=0; };
