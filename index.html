@@ -281,7 +281,7 @@ function render(){
     const v=k==='mixture'?mix:val(k), el=$('rv_'+k);
     $('r_'+k).classList.toggle('stale',v===undefined);
     if(v===undefined){ el.textContent='--'; continue; }
-    if(typeof v==='number'){ let extra=k==='lambda_voltage'?(v>450?' rich':' lean'):''; el.innerHTML=v.toFixed(dec)+`<small>${u}${extra}</small>`; }
+    if(typeof v==='number'){ let extra=k==='lambda_voltage'?(v>450?' rich':' lean'):''; el.innerHTML=(dec===undefined?String(v):v.toFixed(dec))+`<small>${u||''}${extra}</small>`; }
     else el.textContent=String(v);
   }
   if(connected) setBle(ecu?'on':'warn',ecu?(device.name||'live'):'ECU silent');
