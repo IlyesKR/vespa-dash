@@ -74,6 +74,29 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 #ecuType{color:var(--white)}#ecuType:empty{display:none}
 .foot{color:var(--dim);font-size:12.5px;margin-top:12px}
 
+/* curves: a second screen over the dash */
+.minis svg{cursor:pointer}
+.actions .wide{grid-column:1/-1}
+#curves{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--bg);
+ padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px)}
+#curves[hidden]{display:none}
+.cbar{display:flex;gap:8px;align-items:center}
+.cbar .sp{margin-left:auto}
+.cbar button,.chips button{min-height:44px;padding:0 13px;font-size:14px}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+#curves [aria-pressed=true]{background:#123d4e;border-color:var(--ice);position:relative}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0;scrollbar-width:none;flex:none}
+.chips button{flex:none;font-weight:500}
+#cNote.warn{color:#fff;background:#8f1620;border-radius:8px;padding:5px 10px;font-size:15px;font-weight:600}
+#cNote{font-size:13px;color:var(--dim);min-height:18px;flex:none}
+#plots{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;touch-action:none}
+.plot{flex:1;min-height:0;display:flex;flex-direction:column}
+.plot div{display:flex;align-items:baseline;gap:10px;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden}
+.plot b{font-size:20px;font-weight:500;color:var(--white);font-variant-numeric:tabular-nums}
+.plot div span:last-child{margin-left:auto;font-variant-numeric:tabular-nums}
+.plot canvas{flex:1;min-height:0;width:100%;display:block}
+
 /* start-up: the wasp, then the needles sweep */
 #intro{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:var(--bg);pointer-events:none;animation:intro 1.7s ease-in forwards}
 #intro img{height:min(46vh,340px);width:auto;animation:wasp .7s cubic-bezier(.16,1,.3,1)}
@@ -91,6 +114,8 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
  .hero{grid-column:1;grid-row:1/span 9;align-self:start;justify-self:center;width:min(100%,calc((100vh - 16px)*1.09));margin:8px 0 0}
  .edge{display:none}
  .minis,.lamps,.faults,.rows,.actions,.foot{grid-column:2}
+ #curves{display:grid;grid-template:auto auto minmax(0,1fr)/auto minmax(0,1fr);column-gap:10px}
+ #cNote,#plots{grid-column:1/-1}.chips{padding:0}.plot b{font-size:16px}.plot div{line-height:1.15}#plots{gap:2px}
  .minis{margin:0 14px}.lamps{margin-top:6px}.row{height:34px;line-height:33px}
 }
 </style></head><body>
@@ -126,6 +151,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 <div class="rows" id="rows"></div>
 
 <div class="actions">
+ <button class="wide" id="curvesBtn">Curves</button>
  <button class="ghost" id="gpsBtn">Start GPS</button>
  <button class="ghost" id="tripReset">Reset trip</button>
  <button class="ghost" id="demo">Demo data</button>
@@ -133,10 +159,18 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 <div class="foot" id="ecuType"></div>
 <div class="foot">Engine data from the ECU over Bluetooth. Speed and trip from the phone's GPS; without GPS the speed comes from the ECU, on models that have it. Fault codes show when the ECU has been asked for them. Dimmed values have had no update for 6 s.</div>
 
+<section id="curves" hidden aria-label="Curves">
+ <div class="cbar"><button id="cBack">Back</button><button id="cHold" aria-pressed="false">Pause</button>
+  <div class="seg sp" id="cWin"><button data-m="1">1 min</button><button data-m="5">5 min</button><button data-m="30">30 min</button></div></div>
+ <div class="chips" id="chips"></div>
+ <div id="cNote" role="status"></div>
+ <div id="plots"></div>
+</section>
+
 <script src="dtcs.js"></script>
 <script>
 'use strict';
-const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const STALE=6000;
 const V={};                       // key -> {v: number|string, t: ms}
 const $=id=>document.getElementById(id);
@@ -154,12 +188,14 @@ let device=null, wantConnected=false, demoTimer=null, wakeLock=null;
 
 // ---------- incoming data ----------
 function ingest(text){
-  const now=Date.now();
+  const now=Date.now(), rep=text.startsWith('rep=1;');   // rep: old readings sent again, no new points
   for(const tok of text.split(/[;\n]/)){
     const i=tok.indexOf('='); if(i<1) continue;
     const k=tok.slice(0,i).trim(), raw=tok.slice(i+1).trim();
     const v=/^-?\d+(\.\d+)?$/.test(raw)?parseFloat(raw):raw;
     V[k]={v, s:raw, t:now}; if(G[k]&&typeof v==='number') glideTo(G[k],v,performance.now());
+    if(!rep&&SIG[k]&&typeof v==='number') record(k,v,now);
+    if(k==='ecu'&&v===0) breakLines();
   }
 }
 const val=k=>{const e=V[k]; return e&&Date.now()-e.t<STALE?e.v:undefined;};
@@ -179,12 +215,14 @@ async function connect(){
 async function openGatt(){
   setBle('warn','connecting…');
   const server=await device.gatt.connect();
-  const ch=await (await server.getPrimaryService(NUS)).getCharacteristic(NUS_TX);
+  const svc=await server.getPrimaryService(NUS), ch=await svc.getCharacteristic(NUS_TX);
+  rxCh=await svc.getCharacteristic(NUS_RX).catch(()=>null);
   ch.addEventListener('characteristicvaluechanged',e=>ingest(new TextDecoder().decode(e.target.value)));
-  await ch.startNotifications();
+  await ch.startNotifications(); if(curvesOpen){ openedT=Date.now(); sendFocus(); }
   setBle('on',device.name||'connected'); showMsg(''); $('connect').textContent='Disconnect'; keepAwake();
 }
 async function onDisconnect(){
+  rxCh=null; breakLines();
   setBle('off','reconnecting…'); $('connect').textContent='Connect';
   for(let i=0;wantConnected&&i<20;i++){
     await new Promise(r=>setTimeout(r,Math.min(1000*(i+1),5000)));
@@ -239,10 +277,10 @@ $('gpsBtn').onclick=$('gps').onclick=startGps;
 $('tripReset').onclick=()=>{ tripM=0; localStorage.tripM=0; };
 
 // ---------- demo data (no ESP32 needed) ----------
-function stopDemo(){ if(demoTimer){ clearInterval(demoTimer); demoTimer=null; $('demo').textContent='Demo data'; } }
+function stopDemo(){ if(demoTimer){ clearInterval(demoTimer); demoTimer=null; $('demo').textContent='Demo data'; clearCurves(); } }
 $('demo').onclick=()=>{
   if(demoTimer){ stopDemo(); return; }
-  let t=0; $('demo').textContent='Stop demo';
+  let t=0; $('demo').textContent='Stop demo'; clearCurves();
   demoTimer=setInterval(()=>{
     t+=0.25; const rev=(Math.sin(t/3)+1)/2, rpm=1700+rev*6500;
     const lam=500+450*Math.sin(t*2.3), fanRaw=t%40>30?'12':'00', fl=t%30>10?t%30>20?'2:011061,D60024':'1:050524':'0';
@@ -255,6 +293,136 @@ $('demo').onclick=()=>{
   },250);
   keepAwake();
 };
+
+// ---------- curves ----------
+// key: [name, unit, decimals, smallest height of the scale]
+const SIG={rpm:['Rpm','rpm',0,500],battery_voltage:['Battery','V',1,1],water_temp:['Coolant','°C',0,10],throttle_angle:['Throttle','°',1,10],
+  vehicle_speed:['Speed (ECU)','km/h',0,20],injection_time:['Injection','ms',2,1],actual_advance:['Advance','°',1,10],
+  lambda_voltage:['Lambda','mV',0,200],lambda_correction:['λ trim','%',1,5],air_temp:['Air','°C',0,10]};
+const KEEP=30*60000, MAXSEL=3, H={};      // H[key] = {t:[],v:[],avg} readings of the last 30 minutes; v null = line break
+let sel=(localStorage.curves||'rpm,battery_voltage').split(',').filter(k=>SIG[k]).slice(0,MAXSEL), winMin=+(localStorage.curveWin||1);
+let curvesOpen=false, holdT=null, touchX=null, rxCh=null, openedT=0, drawT=0;
+function record(k,v,t){
+  const h=H[k]||(H[k]={t:[],v:[],avg:1000}), n=h.t.length;
+  if(n&&h.v[n-1]!==null){ const dt=t-h.t[n-1]; if(dt>Math.max(10000,4*h.avg)){ h.t.push(t); h.v.push(null); } else h.avg+=(dt-h.avg)*.2; }
+  h.t.push(t); h.v.push(v);
+  if(h.t[0]<t-KEEP-60000){ let i=0; while(h.t[i]<t-KEEP) i++; h.t.splice(0,i); h.v.splice(0,i); }
+}
+function breakLines(){ for(const k in H){ const h=H[k], n=h.t.length; if(n&&h.v[n-1]!==null){ h.t.push(h.t[n-1]); h.v.push(null); } } }
+function clearCurves(){ for(const k in H) delete H[k]; holdT=null; }
+
+// Tell the ESP32 which curves are open, so it reads mostly those. Repeated: it forgets after 10 s of silence.
+let txQueue=Promise.resolve();
+function sendFocus(){
+  const ch=rxCh; if(!ch) return;
+  const msg='focus='+(curvesOpen&&document.visibilityState==='visible'?sel.join(','):'');
+  txQueue=txQueue.then(()=>ch.writeValueWithResponse(new TextEncoder().encode(msg))).catch(()=>{});
+}
+setInterval(()=>{ if(curvesOpen&&document.visibilityState==='visible') sendFocus(); },3000);
+document.addEventListener('visibilitychange',()=>{ if(curvesOpen) sendFocus(); });
+
+function openCurves(k){ if(k) sel=[k]; curvesOpen=true; openedT=Date.now(); $('curves').hidden=false; history.pushState({curves:1},''); buildCurves(); sendFocus(); keepAwake(); }
+function closeCurves(){ if(!curvesOpen) return; curvesOpen=false; holdT=touchX=null; $('curves').hidden=true; sendFocus(); }
+addEventListener('popstate',closeCurves);           // the phone's back button
+$('cBack').onclick=()=>history.back();
+$('curvesBtn').onclick=()=>openCurves();
+for(const [id,k] of [['m_temp','water_temp'],['m_bat','battery_voltage'],['m_thr','throttle_angle']]){
+  const e=$(id); e.setAttribute('role','button'); e.setAttribute('tabindex','0'); e.setAttribute('aria-label',SIG[k][0]+' curve');
+  e.onclick=()=>openCurves(k); e.onkeydown=ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); openCurves(k); } };
+}
+$('cHold').onclick=()=>{ holdT=holdT===null?Date.now():null; buildCurves(); };
+$('cWin').onclick=e=>{ const m=+e.target.dataset.m; if(m){ winMin=m; localStorage.curveWin=m; buildCurves(); } };
+$('chips').onclick=e=>{
+  const k=e.target.dataset.k; if(!k) return;
+  if(sel.includes(k)){ if(sel.length>1) sel=sel.filter(x=>x!==k); } else { sel.push(k); if(sel.length>MAXSEL) sel.shift(); }
+  buildCurves(); openedT=Date.now(); sendFocus();
+};
+const offered=()=>Object.keys(SIG).filter(k=>k!=='vehicle_speed'||H[k]||sel.includes(k)).join();
+let chipsFor='';
+function buildCurves(){
+  localStorage.curves=sel.join(); chipsFor=offered();
+  const x=$('chips').scrollLeft;
+  $('chips').innerHTML=chipsFor.split(',').map(k=>`<button data-k="${k}" aria-pressed="${sel.includes(k)}">${SIG[k][0]}</button>`).join(''); $('chips').scrollLeft=x;
+  for(const b of $('cWin').children) b.setAttribute('aria-pressed',+b.dataset.m===winMin);
+  $('cHold').setAttribute('aria-pressed',holdT!==null); $('cHold').textContent=holdT===null?'Pause':'Resume';
+  $('plots').innerHTML=sel.map(k=>`<div class="plot"><div><span>${SIG[k][0]}</span><b id="cv_${k}">--</b><span id="cr_${k}"></span></div><canvas id="cc_${k}" role="img" aria-label="${SIG[k][0]} over time"></canvas></div>`).join('');
+  drawT=0;
+}
+const plotsEl=$('plots');
+plotsEl.onpointerdown=plotsEl.onpointermove=e=>{ if(e.type==='pointermove'&&e.pointerType!=='mouse'&&!e.buttons) return; touchX=e.clientX-plotsEl.getBoundingClientRect().left; drawT=0; };
+plotsEl.onpointerup=e=>{ if(e.pointerType!=='mouse') touchX=null; }; plotsEl.onpointerleave=plotsEl.onpointercancel=()=>{ touchX=null; };
+
+const firstAt=(a,t)=>{ let lo=0,hi=a.length; while(lo<hi){ const m=lo+hi>>1; if(a[m]<t) lo=m+1; else hi=m; } return lo; };
+function niceScale(lo,hi,minSpan){
+  if(hi-lo<minSpan){ const c=(lo+hi)/2; lo=c-minSpan/2; hi=c+minSpan/2; }
+  const raw=(hi-lo)/3, p=10**Math.floor(Math.log10(raw)), step=[1,2,5,10].map(x=>x*p).find(x=>x>=raw*.999);
+  return {lo:Math.floor(lo/step+1e-9)*step, hi:Math.ceil(hi/step-1e-9)*step, step};
+}
+const agoText=s=>s<60?s.toFixed(1)+' s ago':Math.floor(s/60)+' min '+String(Math.floor(s%60)).padStart(2,'0')+' s ago';
+const AX=46;   // room for the scale numbers
+function drawPlot(k,end,span,last){
+  const cv=$('cc_'+k), h=H[k]||{t:[],v:[]}, [,unit,dec,minSpan]=SIG[k], W=cv.clientWidth, Hh=cv.clientHeight, r=devicePixelRatio||1;
+  if(!W||!Hh) return;
+  if(cv.width!==Math.round(W*r)||cv.height!==Math.round(Hh*r)){ cv.width=Math.round(W*r); cv.height=Math.round(Hh*r); }
+  const c=cv.getContext('2d'); c.setTransform(r,0,0,r,0,0); c.clearRect(0,0,W,Hh);
+  const t0=end-span, top=8, bot=Hh-(last?20:6), x=t=>AX+(t-t0)/span*(W-AX-6);
+  const i0=Math.max(0,firstAt(h.t,t0)-1), i1=firstAt(h.t,end+1);
+  let lo=Infinity, hi=-Infinity, seen=0, sLo=Infinity, sHi=-Infinity;
+  for(let i=i0;i<i1;i++){ const v=h.v[i]; if(v===null) continue; if(v<lo) lo=v; if(v>hi) hi=v; if(h.t[i]>=t0){ seen++; if(v<sLo) sLo=v; if(v>sHi) sHi=v; } }
+  c.font='12px Roboto,"Segoe UI",system-ui,sans-serif'; c.textBaseline='middle';
+  if(!seen&&lo===Infinity){ c.fillStyle='#97a3b1'; c.textAlign='center'; c.fillText('No readings yet',W/2,Hh/2); text('cv_'+k,'--'); text('cr_'+k,''); return; }
+  const s=niceScale(lo,hi,minSpan), y=v=>bot-(v-s.lo)/(s.hi-s.lo)*(bot-top), sd=Math.max(0,-Math.floor(Math.log10(s.step)+1e-9));
+  c.lineWidth=1; c.strokeStyle='#1f2833'; c.fillStyle='#97a3b1'; c.textAlign='right';
+  for(let v=s.lo;v<=s.hi+s.step/2;v+=s.step){ const yy=Math.round(y(v))+.5; c.beginPath(); c.moveTo(AX,yy); c.lineTo(W-6,yy); c.stroke();
+    if((bot-top)/((s.hi-s.lo)/s.step)>=14||v===s.lo||v>s.hi-s.step/2) c.fillText(v.toFixed(sd),AX-7,yy); }   // low plot: only the ends
+  if(last){ c.textAlign='center'; const n=winMin===5?5:3;
+    for(let i=0;i<=n;i++){ const ago=span*(1-i/n); c.textAlign=i===n?'right':i?'center':'left';
+      c.fillText(ago===0?(holdT===null?'now':'paused'):winMin===1?'-'+Math.round(ago/1000)+' s':'-'+Math.round(ago/60000)+' min',AX+(W-AX-6)*i/n,Hh-8); } }
+  // the line: per pixel column first, lowest, highest and last reading, so 30 minutes stay fast and no spike is lost
+  c.save(); c.beginPath(); c.rect(AX,0,W-AX,Hh); c.clip();
+  c.strokeStyle=c.fillStyle='#7fdcf2'; c.lineWidth=2; c.lineJoin=c.lineCap='round'; c.beginPath();
+  let pen=false, col=null, a,b,mn,mx, lx=0, ly=0, runN=0; const dots=[];
+  const flush=()=>{ if(col===null) return; for(const v of a===b&&mn===mx?[a]:[a,mn,mx,b]){ const yy=y(v); pen?c.lineTo(col,yy):c.moveTo(col,yy); pen=true; lx=col; ly=yy; } runN++; col=null; };
+  for(let i=i0;i<i1;i++){ const v=h.v[i];
+    if(v===null){ flush(); if(runN===1) dots.push([lx,ly]); pen=false; runN=0; continue; }
+    const px=Math.round(x(h.t[i])*2)/2;
+    if(px===col){ b=v; if(v<mn) mn=v; if(v>mx) mx=v; } else { flush(); col=px; a=b=mn=mx=v; } }
+  flush(); c.stroke();
+  if(runN) dots.push([lx,ly]);
+  for(const [dx,dy] of dots){ c.beginPath(); c.arc(dx,dy,4,0,7); c.fill(); }
+  c.restore();
+  // value: the latest, or the reading nearest to the finger
+  let shown=null, when=null; for(let i=i1-1;i>=i0;i--) if(h.v[i]!==null){ shown=h.v[i]; when=h.t[i]; break; }
+  if(touchX!==null){ const tt=t0+(Math.max(AX,Math.min(W-6,touchX))-AX)/(W-AX-6)*span; let best=Infinity; shown=null;
+    for(let i=i0;i<i1;i++){ const d=Math.abs(h.t[i]-tt); if(h.v[i]!==null&&h.t[i]>=t0&&d<best){ best=d; shown=h.v[i]; when=h.t[i]; } }
+    const xx=Math.round(Math.max(AX,Math.min(W-6,touchX)))+.5; c.strokeStyle='#97a3b1'; c.lineWidth=1; c.beginPath(); c.moveTo(xx,top); c.lineTo(xx,bot); c.stroke();
+    if(shown!==null){ c.fillStyle='#05080d'; c.beginPath(); c.arc(x(when),y(shown),6,0,7); c.fill(); c.fillStyle='#7fdcf2'; c.beginPath(); c.arc(x(when),y(shown),4,0,7); c.fill(); } }
+  const old=touchX===null&&end-when>Math.max(STALE,4*(h.avg||0));
+  text('cv_'+k,shown===null||old?'--':shown.toFixed(dec)+' '+unit);
+  text('cr_'+k,touchX!==null&&shown!==null?agoText((end-when)/1000):seen?'min '+sLo.toFixed(dec)+'  max '+sHi.toFixed(dec):'');
+}
+function curveWarning(){   // the warning lamps are hidden behind this screen
+  const w=[], c=num('water_temp'), F=parseFaults(raw('faults'));
+  if(c!==null&&c>=105) w.push('Engine hot: '+Math.round(c)+' °C');
+  if(val('run_off_switch')==='off') w.push('Stop switch off');
+  if(F) for(const f of F.list) if(f.state==='current') w.push('Fault '+f.code);
+  return w.join(' · ');
+}
+function curveNote(now){
+  if(demoTimer) return 'Demo data, not your bike';
+  if(!(device&&device.gatt.connected)) return 'Not connected. Connect on the main screen first.';
+  if(val('ecu')!==1) return 'The ECU is silent.';
+  if(val('mode')==='sniff') return 'Listening to the scanner: it decides what is read.';
+  const f=raw('focus');
+  if(f&&f.split(',').slice().sort().join()===sel.slice().sort().join()) return 'Focus on. Other values are on hold.';
+  return now-openedT<4000?'Asking the ESP32 to focus…':'Normal reading order: no focus from the ESP32. It may need the new firmware.';
+}
+function renderCurves(now){
+  if(!curvesOpen||now-drawT<60) return; drawT=now;
+  if(offered()!==chipsFor) buildCurves(), drawT=now;
+  const warn=curveWarning(); text('cNote',warn?'⚠ '+warn:curveNote(now)); $('cNote').classList.toggle('warn',!!warn);
+  const end=holdT===null?now:holdT; sel.forEach((k,i)=>drawPlot(k,end,winMin*60000,i===sel.length-1));
+}
 
 // ---------- drawing ----------
 const A0=135, SWEEP=270, REV=10000, RED=8500, WARM=7500;
@@ -374,6 +542,7 @@ function render(){
     else el.textContent=String(v);
     el.classList.toggle('word',typeof v!=='number');
   }
+  renderCurves(now);
   if(connected) setBle(ecu?'on':'warn',ecu?(device.name||'live'):'ECU silent');
   requestAnimationFrame(render);
 }
