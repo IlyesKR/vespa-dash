@@ -71,6 +71,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 .row.stale b{color:var(--off)}
 .actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .actions button{padding:0 6px}
+#ecuType{color:var(--white)}#ecuType:empty{display:none}
 .foot{color:var(--dim);font-size:12.5px;margin-top:12px}
 
 /* start-up: the wasp, then the needles sweep */
@@ -87,7 +88,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
   padding-left:calc(env(safe-area-inset-left) + 14px);padding-right:calc(env(safe-area-inset-right) + 14px)}
  header{padding:6px 0;grid-column:2;grid-row:1}
  .msg{grid-column:2;grid-row:2}
- .hero{grid-column:1;grid-row:1/span 8;align-self:start;justify-self:center;width:min(100%,calc((100vh - 16px)*1.09));margin:8px 0 0}
+ .hero{grid-column:1;grid-row:1/span 9;align-self:start;justify-self:center;width:min(100%,calc((100vh - 16px)*1.09));margin:8px 0 0}
  .edge{display:none}
  .minis,.lamps,.faults,.rows,.actions,.foot{grid-column:2}
  .minis{margin:0 14px}.lamps{margin-top:6px}.row{height:34px;line-height:33px}
@@ -129,7 +130,8 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
  <button class="ghost" id="tripReset">Reset trip</button>
  <button class="ghost" id="demo">Demo data</button>
 </div>
-<div class="foot">Engine data from the ECU over Bluetooth. Speed and trip from the phone's GPS. Fault codes show when the ECU has been asked for them. Dimmed values have had no update for 6 s.</div>
+<div class="foot" id="ecuType"></div>
+<div class="foot">Engine data from the ECU over Bluetooth. Speed and trip from the phone's GPS; without GPS the speed comes from the ECU, on models that have it. Fault codes show when the ECU has been asked for them. Dimmed values have had no update for 6 s.</div>
 
 <script src="dtcs.js"></script>
 <script>
@@ -233,7 +235,7 @@ $('demo').onclick=()=>{
   demoTimer=setInterval(()=>{
     t+=0.25; const rev=(Math.sin(t/3)+1)/2, rpm=1700+rev*6500;
     const lam=500+450*Math.sin(t*2.3), fanRaw=t%40>30?'12':'00', fl=t%30>10?t%30>20?'2:011061,D60024':'1:050524':'0';
-    ingest(`ecu=1;mode=sniff;faults=${fl};rpm=${rpm.toFixed(0)};water_temp=${(92+6*Math.sin(t/20)).toFixed(0)};battery_voltage=${(13.8+0.3*Math.sin(t)).toFixed(1)};`+
+    ingest(`ecu=1;mode=sniff;ecu_type=GTS 300 2012;faults=${fl};rpm=${rpm.toFixed(0)};water_temp=${(92+6*Math.sin(t/20)).toFixed(0)};battery_voltage=${(13.8+0.3*Math.sin(t)).toFixed(1)};`+
       `throttle_angle=${(10.7+rev*70).toFixed(1)};lambda_voltage=${lam.toFixed(0)};lambda_correction=${(4*Math.sin(t)).toFixed(1)};`+
       `injection_time=${(3.1+rev*4).toFixed(3)};actual_advance=${(17+rev*15).toFixed(1)};air_temp=24;min_rpm=1700;`+
       `fan_relay=${fanRaw};engine_mode=stable out;engine_status=rotative;cycle_4t=synched;synchronized_board=yes;run_off_switch=${t%60>54?'off':'run'};`+
@@ -260,7 +262,7 @@ const clamp=f=>Math.max(0,Math.min(1,f));
     if(big){ const [x,y]=p(a,118).split(' '); s+=`<text x="${x}" y="${+y+6.5}" font-size="19" font-weight="500" fill="${red?'#ff6b74':'#f4f8fb'}" text-anchor="middle">${v/1000}</text>`; } }
   s+=`<g id="ptr" style="transform-origin:${X}px ${Y}px"><path d="M${X+96} ${Y}H${X+154}" stroke="#ee2540" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/><path d="M${X+96} ${Y}H${X+155}" stroke="#ff4058" stroke-width="3.6" stroke-linecap="round"/></g>
    <text id="spd" x="${X}" y="197" font-size="88" font-weight="400" fill="#fff" text-anchor="middle" style="font-variant-numeric:tabular-nums">--</text>
-   <text x="${X}" y="222" font-size="16" fill="#97a3b1" text-anchor="middle">km/h</text>
+   <text id="spdu" x="${X}" y="222" font-size="16" fill="#97a3b1" text-anchor="middle">km/h</text>
    <text x="${X}" y="307" font-size="25" font-weight="500" fill="#f4f8fb" text-anchor="middle" style="font-variant-numeric:tabular-nums" id="rpmv">--</text>
    <text x="${X}" y="325" font-size="14" fill="#97a3b1" text-anchor="middle">rpm</text>`;
   $('ring').innerHTML=s;
@@ -326,7 +328,9 @@ function render(){
   const now=Date.now();
   const pn=performance.now(); ease=1-Math.exp(-(pn-lastT)/75); lastT=pn;
   // speed (GPS) and trip
-  const sp=now-gpsT<5000?gpsSpeed:null, sw=sweepNow();
+  const gps=now-gpsT<5000?gpsSpeed:null, es=num('vehicle_speed'), sp=gps==null?es:gps, sw=sweepNow();
+  text('spdu',gps==null&&es!==null?'km/h (ECU)':'km/h');
+  const et=raw('ecu_type'), ep=raw('ecu_part'); text('ecuType',et||ep?'ECU: '+[et,ep].filter(Boolean).join(', '):'');
   text('spd',sp==null?'--':Math.round(sp<2?0:sp)); text('trip',(tripM/1000).toFixed(1));
   text('clock',new Date(now).toTimeString().slice(0,5));
   // engine
