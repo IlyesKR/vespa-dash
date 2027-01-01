@@ -43,7 +43,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 .minis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .minis svg{display:block;width:100%;height:auto}
 
-.lamps{display:grid;grid-template-columns:repeat(6,1fr);margin:14px 0 4px}
+.lamps{display:grid;grid-template-columns:repeat(7,1fr);margin:14px 0 4px}
 .lamp{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--dim);white-space:nowrap}
 .lamp i{color:var(--off);height:30px}
 .lamp i svg{width:30px;height:30px}
@@ -53,6 +53,14 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 .lamp.green b,.lamp.amber b,.lamp.red b,.lamp.blue b{color:var(--white)}
 .spin{animation:spin 1s linear infinite;transform-origin:50% 50%}@keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+
+.faults{margin:12px 0 4px;padding:4px 13px;border-radius:10px;background:var(--shell);border:1px solid var(--line)}
+.faults:empty{display:none}
+.fault{display:grid;grid-template-columns:auto 1fr auto;column-gap:12px;align-items:baseline;padding:8px 0;font-size:14px}
+.fault+.fault{border-top:1px solid var(--line)}
+.fault b{font-size:16px;font-weight:600;color:var(--amber);font-variant-numeric:tabular-nums}
+.fault.current b{color:var(--red)}
+.fault i{font-style:normal;color:var(--dim)}
 
 .rows{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin-top:8px}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;height:39px;line-height:38px;border-top:1px solid #262932}
@@ -79,9 +87,9 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
   padding-left:calc(env(safe-area-inset-left) + 14px);padding-right:calc(env(safe-area-inset-right) + 14px)}
  header{padding:6px 0;grid-column:2;grid-row:1}
  .msg{grid-column:2;grid-row:2}
- .hero{grid-column:1;grid-row:1/span 7;align-self:start;justify-self:center;width:min(100%,calc((100vh - 16px)*1.09));margin:8px 0 0}
+ .hero{grid-column:1;grid-row:1/span 8;align-self:start;justify-self:center;width:min(100%,calc((100vh - 16px)*1.09));margin:8px 0 0}
  .edge{display:none}
- .minis,.lamps,.rows,.actions,.foot{grid-column:2}
+ .minis,.lamps,.faults,.rows,.actions,.foot{grid-column:2}
  .minis{margin:0 14px}.lamps{margin-top:6px}.row{height:34px;line-height:33px}
 }
 </style></head><body>
@@ -101,6 +109,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 <div class="minis"><svg viewBox="0 0 120 112" id="m_temp"></svg><svg viewBox="0 0 120 112" id="m_bat"></svg><svg viewBox="0 0 120 112" id="m_thr"></svg></div>
 
 <div class="lamps">
+ <div class="lamp" id="l_fault"><i><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 9h2.5L11 7h5l1.5 2.5H19V12h2.5v5H19v1.5h-9L7.5 16H5V11h2z"/><path d="M11 7V4.5M9 4.5h5M2.5 11v5"/></g></svg></i><b id="t_fault">Faults</b></div>
  <div class="lamp" id="l_fan"><i><svg viewBox="0 0 24 24" id="fanIcon"><g fill="currentColor"><circle cx="12" cy="12" r="2.2"/>
   <path d="M12 9.8c-.2-3 .6-6.3 3.4-6.6 2.2-.2 3 2.5 1.2 4-1.3 1-3 1.7-4.6 2.6z"/><path d="M14.2 12c3-.2 6.3.6 6.6 3.4.2 2.2-2.5 3-4 1.2-1-1.3-1.7-3-2.6-4.6z"/>
   <path d="M12 14.2c.2 3-.6 6.3-3.4 6.6-2.2.2-3-2.5-1.2-4 1.3-1 3-1.7 4.6-2.6z"/><path d="M9.8 12c-3 .2-6.3-.6-6.6-3.4-.2-2.2 2.5-3 4-1.2 1 1.3 1.7 3 2.6 4.6z"/></g></svg></i><b id="t_fan">Fan</b></div>
@@ -111,6 +120,8 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
  <div class="lamp" id="l_ecu"><i><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></g></svg></i><b>ECU</b></div>
 </div>
 
+<div class="faults" id="faults" role="status"></div>
+
 <div class="rows" id="rows"></div>
 
 <div class="actions">
@@ -118,8 +129,9 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
  <button class="ghost" id="tripReset">Reset trip</button>
  <button class="ghost" id="demo">Demo data</button>
 </div>
-<div class="foot">Engine data from the ECU over Bluetooth. Speed and trip from the phone's GPS. Dimmed values have had no update for 6 s.</div>
+<div class="foot">Engine data from the ECU over Bluetooth. Speed and trip from the phone's GPS. Fault codes show when the ECU has been asked for them. Dimmed values have had no update for 6 s.</div>
 
+<script src="dtcs.js"></script>
 <script>
 'use strict';
 const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
@@ -220,8 +232,8 @@ $('demo').onclick=()=>{
   let t=0; $('demo').textContent='Stop demo';
   demoTimer=setInterval(()=>{
     t+=0.25; const rev=(Math.sin(t/3)+1)/2, rpm=1700+rev*6500;
-    const lam=500+450*Math.sin(t*2.3), fanRaw=t%40>30?'12':'00';
-    ingest(`ecu=1;mode=sniff;rpm=${rpm.toFixed(0)};water_temp=${(92+6*Math.sin(t/20)).toFixed(0)};battery_voltage=${(13.8+0.3*Math.sin(t)).toFixed(1)};`+
+    const lam=500+450*Math.sin(t*2.3), fanRaw=t%40>30?'12':'00', fl=t%30>10?t%30>20?'2:011061,D60024':'1:050524':'0';
+    ingest(`ecu=1;mode=sniff;faults=${fl};rpm=${rpm.toFixed(0)};water_temp=${(92+6*Math.sin(t/20)).toFixed(0)};battery_voltage=${(13.8+0.3*Math.sin(t)).toFixed(1)};`+
       `throttle_angle=${(10.7+rev*70).toFixed(1)};lambda_voltage=${lam.toFixed(0)};lambda_correction=${(4*Math.sin(t)).toFixed(1)};`+
       `injection_time=${(3.1+rev*4).toFixed(3)};actual_advance=${(17+rev*15).toFixed(1)};air_temp=24;min_rpm=1700;`+
       `fan_relay=${fanRaw};engine_mode=stable out;engine_status=rotative;cycle_4t=synched;synchronized_board=yes;run_off_switch=${t%60>54?'off':'run'};`+
@@ -288,7 +300,26 @@ const ROWS=[['injection_time','Injection','ms',2],['actual_advance','Advance','�
   ['lambda_correction','λ trim','%',1],['min_rpm','Idle target','rpm',0],['mixture','Mixture'],['engine_mode','Mode'],
   ['idle_motor_status','Idle motor']];
 $('rows').innerHTML=ROWS.map(([k,l])=>`<div class="row" id="r_${k}"><span>${l}</span><b id="rv_${k}">--</b></div>`).join('');
-function fanText(h){ if(h===undefined) return; const r=parseInt(h,16); return r&2?'ACTIVE':r&5?'ACTIVE 1':r&8?'REQUEST 2':r&16?'REQUEST 1':r?'0x'+h:'OFF'; }
+function fanText(h){ if(h===undefined) return; const r=parseInt(h,16); return r&2?'ACTIVE':r&5?'ACTIVE 1':r&16?'REQUEST 2':r&8?'REQUEST 1':r?'0x'+h:'OFF'; }
+// "0" or "2:011061,D60024" -> [{code,text,state}]; each entry is code high, code low, status
+function parseFaults(s){
+  if(s===undefined) return;
+  const [n,list]=s.split(':');
+  const out=(list?list.split(','):[]).filter(h=>/^[0-9A-F]{6}$/.test(h)).map(h=>{
+    const hi=parseInt(h.slice(0,2),16), st=parseInt(h.slice(4),16), type=st&15, key=h.slice(0,4)+'0'+type.toString(16).toUpperCase();
+    const d=typeof DTCS==='undefined'?null:DTCS[key];
+    return {code:'PCBU'[hi>>6]+(hi&63).toString(16).toUpperCase().padStart(2,'0')+h.slice(2,4), text:d?d[0]+': '+d[1]:'Unlisted fault, type '+type,
+      state:{96:'current',64:'pending',32:'historic',0:'not present'}[st&96]};
+  });
+  return {n:parseInt(n,10)||0,list:out};
+}
+let faultsShown;
+function showFaults(s){
+  const F=parseFaults(s), cur=!!F&&F.list.some(f=>f.state==='current'), any=!!F&&F.list.some(f=>f.state!=='not present');
+  lamp('l_fault',cur?'red':any?'amber':''); text('t_fault',!F?'Faults':F.n?F.n+(F.n===1?' fault':' faults'):'No fault');
+  if(s===faultsShown) return; faultsShown=s;
+  $('faults').innerHTML=F?F.list.map(f=>`<div class="fault ${f.state==='current'?'current':''}"><b>${f.code}</b><span>${f.text}</span><i>${f.state}</i></div>`).join(''):'';
+}
 function lamp(id,cls){ $(id).className='lamp'+(cls?' '+cls:''); }
 
 function render(){
@@ -304,6 +335,7 @@ function render(){
   text('air',air===null?'--':Math.round(air)+' °C');
   mTemp(num('water_temp'),sw); mBat(num('battery_voltage'),sw); mThr(num('throttle_angle'),sw);
   // warning lamps
+  showFaults(raw('faults'));
   const ft=fanText(raw('fan_relay'));
   lamp('l_fan',ft===undefined?'':ft.startsWith('ACTIVE')?'green':ft.startsWith('REQUEST')?'amber':'');
   $('t_fan').textContent=ft===undefined?'Fan':ft.startsWith('ACTIVE')?'Fan on':ft.startsWith('REQUEST')?'Fan req':'Fan off';
