@@ -76,10 +76,16 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 
 /* curves: a second screen over the dash */
 .minis svg{cursor:pointer}
-.actions .wide{grid-column:1/-1}
-#curves{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--bg);
+.actions .rec{border-color:var(--red);background:#5a1119}
+#curves,#rides{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--bg);
  padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px)}
-#curves[hidden]{display:none}
+#curves[hidden],#rides[hidden]{display:none}
+#curves{z-index:6}   /* a saved ride opens over the list */
+#rideList{overflow-y:auto;flex:1;min-height:0;margin-top:8px}
+.ride{border-top:1px solid var(--line);padding:11px 0 13px}
+.ride b{display:block;font-weight:600}.ride span{display:block;font-size:13.5px;color:var(--dim);margin:2px 0 9px}
+.ride div{display:flex;gap:8px}.ride button:disabled{opacity:.4}
+#cPos{width:100%;height:32px;margin:0;accent-color:var(--ice);flex:none}
 .cbar{display:flex;gap:8px;align-items:center}
 .cbar .sp{margin-left:auto}
 .cbar button,.chips button{min-height:44px;padding:0 13px;font-size:14px}
@@ -151,7 +157,9 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 <div class="rows" id="rows"></div>
 
 <div class="actions">
- <button class="wide" id="curvesBtn">Curves</button>
+ <button id="curvesBtn">Curves</button>
+ <button id="recBtn">Record</button>
+ <button id="ridesBtn">Rides</button>
  <button class="ghost" id="gpsBtn">Start GPS</button>
  <button class="ghost" id="tripReset">Reset trip</button>
  <button class="ghost" id="demo">Demo data</button>
@@ -161,10 +169,15 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 
 <section id="curves" hidden aria-label="Curves">
  <div class="cbar"><button id="cBack">Back</button><button id="cHold" aria-pressed="false">Pause</button>
-  <div class="seg sp" id="cWin"><button data-m="1">1 min</button><button data-m="5">5 min</button><button data-m="30">30 min</button></div></div>
+  <div class="seg sp" id="cWin"><button data-m="1">1 min</button><button data-m="5">5 min</button><button data-m="30">30 min</button><button data-m="0" id="cAll">All</button></div></div>
  <div class="chips" id="chips"></div>
  <div id="cNote" role="status"></div>
  <div id="plots"></div>
+ <input type="range" id="cPos" min="0" max="1" step="0.001" aria-label="Part of the ride shown">
+</section>
+<section id="rides" hidden aria-label="Saved rides">
+ <div class="cbar"><button id="rBack">Back</button><b>Saved rides</b></div>
+ <div id="rideList"></div>
 </section>
 
 <script src="dtcs.js"></script>
@@ -194,7 +207,7 @@ function ingest(text){
     const k=tok.slice(0,i).trim(), raw=tok.slice(i+1).trim();
     const v=/^-?\d+(\.\d+)?$/.test(raw)?parseFloat(raw):raw;
     V[k]={v, s:raw, t:now}; if(G[k]&&typeof v==='number') glideTo(G[k],v,performance.now());
-    if(!rep&&SIG[k]&&typeof v==='number') record(k,v,now);
+    if(!rep){ if(SIG[k]){ if(typeof v==='number'){ record(k,v,now); log(k,v,now); } } else log(k,raw,now); }
     if(k==='ecu'&&v===0) breakLines();
   }
 }
@@ -251,7 +264,7 @@ function startGps(){
     const c=p.coords, fix={lat:c.latitude,lon:c.longitude,t:p.timestamp,acc:c.accuracy};
     let s=c.speed;                                   // m/s, can be null
     if(s==null&&lastFix&&fix.t>lastFix.t) s=dist(lastFix,fix)/((fix.t-lastFix.t)/1000);
-    gpsSpeed=s==null?null:s*3.6; gpsT=Date.now();
+    gpsSpeed=s==null?null:s*3.6; gpsT=Date.now(); gpsReading();
     if(lastFix&&c.accuracy<30&&gpsSpeed>3){ tripM+=dist(lastFix,fix); localStorage.tripM=tripM; }
     lastFix=fix;
     $('gps').textContent='GPS ±'+Math.round(c.accuracy)+' m';
@@ -277,9 +290,10 @@ $('gpsBtn').onclick=$('gps').onclick=startGps;
 $('tripReset').onclick=()=>{ tripM=0; localStorage.tripM=0; };
 
 // ---------- demo data (no ESP32 needed) ----------
-function stopDemo(){ if(demoTimer){ clearInterval(demoTimer); demoTimer=null; $('demo').textContent='Demo data'; clearCurves(); } }
+function stopDemo(){ if(demoTimer){ if(rec&&rec.meta.demo) stopRide(); clearInterval(demoTimer); demoTimer=null; $('demo').textContent='Demo data'; clearCurves(); } }
 $('demo').onclick=()=>{
   if(demoTimer){ stopDemo(); return; }
+  if(rec){ showMsg('Stop the recording before you start the demo.'); return; }
   let t=0; $('demo').textContent='Stop demo'; clearCurves();
   demoTimer=setInterval(()=>{
     t+=0.25; const rev=(Math.sin(t/3)+1)/2, rpm=1700+rev*6500;
@@ -289,7 +303,7 @@ $('demo').onclick=()=>{
       `injection_time=${(3.1+rev*4).toFixed(3)};actual_advance=${(17+rev*15).toFixed(1)};air_temp=24;min_rpm=1700;`+
       `fan_relay=${fanRaw};engine_mode=stable out;engine_status=rotative;cycle_4t=synched;synchronized_board=yes;run_off_switch=${t%60>54?'off':'run'};`+
       `immobiliser=00;lambda_working=working;rich_mixture=${lam>450?'yes':'no'};lean_strength=${lam>450?'no':'yes'};idle_motor_status=open loop;\n`);
-    if(gpsWatch===null){ gpsSpeed=rev*95; gpsT=Date.now(); }
+    if(gpsWatch===null){ gpsSpeed=rev*95; gpsT=Date.now(); gpsReading(); }
   },250);
   keepAwake();
 };
@@ -297,33 +311,36 @@ $('demo').onclick=()=>{
 // ---------- curves ----------
 // key: [name, unit, decimals, smallest height of the scale]
 const SIG={rpm:['Rpm','rpm',0,500],battery_voltage:['Battery','V',1,1],water_temp:['Coolant','°C',0,10],throttle_angle:['Throttle','°',1,10],
-  vehicle_speed:['Speed (ECU)','km/h',0,20],injection_time:['Injection','ms',2,1],actual_advance:['Advance','°',1,10],
+  gps_speed:['Speed (GPS)','km/h',0,20],vehicle_speed:['Speed (ECU)','km/h',0,20],injection_time:['Injection','ms',2,1],actual_advance:['Advance','°',1,10],
   lambda_voltage:['Lambda','mV',0,200],lambda_correction:['λ trim','%',1,5],air_temp:['Air','°C',0,10]};
 const KEEP=30*60000, MAXSEL=3, H={};      // H[key] = {t:[],v:[],avg} readings of the last 30 minutes; v null = line break
 let sel=(localStorage.curves||'rpm,battery_voltage').split(',').filter(k=>SIG[k]).slice(0,MAXSEL), winMin=+(localStorage.curveWin||1);
+let view=null, viewWin=0, viewPos=1;      // a saved ride on screen: its curves, minutes shown (0 = all), position 0..1
 let curvesOpen=false, holdT=null, touchX=null, rxCh=null, openedT=0, drawT=0;
-function record(k,v,t){
-  const h=H[k]||(H[k]={t:[],v:[],avg:1000}), n=h.t.length;
+function gpsReading(){ if(gpsSpeed!==null){ const v=+gpsSpeed.toFixed(1); record('gps_speed',v,gpsT); log('gps_speed',v,gpsT); } }
+function record(k,v,t,to=H){
+  const h=to[k]||(to[k]={t:[],v:[],avg:1000}), n=h.t.length;
   if(n&&h.v[n-1]!==null){ const dt=t-h.t[n-1]; if(dt>Math.max(10000,4*h.avg)){ h.t.push(t); h.v.push(null); } else h.avg+=(dt-h.avg)*.2; }
   h.t.push(t); h.v.push(v);
-  if(h.t[0]<t-KEEP-60000){ let i=0; while(h.t[i]<t-KEEP) i++; h.t.splice(0,i); h.v.splice(0,i); }
+  if(to===H&&h.t[0]<t-KEEP-60000){ let i=0; while(h.t[i]<t-KEEP) i++; h.t.splice(0,i); h.v.splice(0,i); }
 }
-function breakLines(){ for(const k in H){ const h=H[k], n=h.t.length; if(n&&h.v[n-1]!==null){ h.t.push(h.t[n-1]); h.v.push(null); } } }
+function breakLines(of=H){ if(of===H) log('_gap',1,Date.now()); for(const k in of){ const h=of[k], n=h.t.length; if(n&&h.v[n-1]!==null){ h.t.push(h.t[n-1]); h.v.push(null); } } }
 function clearCurves(){ for(const k in H) delete H[k]; holdT=null; }
 
 // Tell the ESP32 which curves are open, so it reads mostly those. Repeated: it forgets after 10 s of silence.
+const focusSel=()=>sel.filter(k=>k!=='gps_speed');    // GPS comes from the phone, not from the ECU
 let txQueue=Promise.resolve();
 function sendFocus(){
   const ch=rxCh; if(!ch) return;
-  const msg='focus='+(curvesOpen&&document.visibilityState==='visible'?sel.join(','):'');
+  const msg='focus='+(curvesOpen&&!view&&document.visibilityState==='visible'?focusSel().join(','):'');
   txQueue=txQueue.then(()=>ch.writeValueWithResponse(new TextEncoder().encode(msg))).catch(()=>{});
 }
-setInterval(()=>{ if(curvesOpen&&document.visibilityState==='visible') sendFocus(); },3000);
-document.addEventListener('visibilitychange',()=>{ if(curvesOpen) sendFocus(); });
+setInterval(()=>{ if(curvesOpen&&!view&&document.visibilityState==='visible') sendFocus(); },3000);
+document.addEventListener('visibilitychange',()=>{ if(curvesOpen&&!view) sendFocus(); });
 
 function openCurves(k){ if(k) sel=[k]; curvesOpen=true; openedT=Date.now(); $('curves').hidden=false; history.pushState({curves:1},''); buildCurves(); sendFocus(); keepAwake(); }
-function closeCurves(){ if(!curvesOpen) return; curvesOpen=false; holdT=touchX=null; $('curves').hidden=true; sendFocus(); }
-addEventListener('popstate',closeCurves);           // the phone's back button
+function closeCurves(){ if(!curvesOpen) return; if(view){ view=null; curvesOpen=false; touchX=null; $('curves').hidden=true; return; } curvesOpen=false; holdT=touchX=null; $('curves').hidden=true; sendFocus(); }
+addEventListener('popstate',()=>{ if(curvesOpen) closeCurves(); else if(ridesOpen) closeRides(); });           // the phone's back button
 $('cBack').onclick=()=>history.back();
 $('curvesBtn').onclick=()=>openCurves();
 for(const [id,k] of [['m_temp','water_temp'],['m_bat','battery_voltage'],['m_thr','throttle_angle']]){
@@ -331,26 +348,29 @@ for(const [id,k] of [['m_temp','water_temp'],['m_bat','battery_voltage'],['m_thr
   e.onclick=()=>openCurves(k); e.onkeydown=ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); openCurves(k); } };
 }
 $('cHold').onclick=()=>{ holdT=holdT===null?Date.now():null; buildCurves(); };
-$('cWin').onclick=e=>{ const m=+e.target.dataset.m; if(m){ winMin=m; localStorage.curveWin=m; buildCurves(); } };
+$('cWin').onclick=e=>{ if(!e.target.dataset.m) return; const m=+e.target.dataset.m; if(view){ viewWin=m; buildCurves(); } else if(m){ winMin=m; localStorage.curveWin=m; buildCurves(); } };
 $('chips').onclick=e=>{
   const k=e.target.dataset.k; if(!k) return;
   if(sel.includes(k)){ if(sel.length>1) sel=sel.filter(x=>x!==k); } else { sel.push(k); if(sel.length>MAXSEL) sel.shift(); }
   buildCurves(); openedT=Date.now(); sendFocus();
 };
-const offered=()=>Object.keys(SIG).filter(k=>k!=='vehicle_speed'||H[k]||sel.includes(k)).join();
+const offered=()=>Object.keys(SIG).filter(k=>view?view.H[k]||sel.includes(k):!/_speed$/.test(k)||H[k]||sel.includes(k)).join();
+$('cPos').oninput=e=>{ viewPos=+e.target.value; drawT=0; };
+addEventListener('resize',()=>{ drawT=0; });
 let chipsFor='';
 function buildCurves(){
   localStorage.curves=sel.join(); chipsFor=offered();
   const x=$('chips').scrollLeft;
   $('chips').innerHTML=chipsFor.split(',').map(k=>`<button data-k="${k}" aria-pressed="${sel.includes(k)}">${SIG[k][0]}</button>`).join(''); $('chips').scrollLeft=x;
-  for(const b of $('cWin').children) b.setAttribute('aria-pressed',+b.dataset.m===winMin);
+  for(const b of $('cWin').children) b.setAttribute('aria-pressed',+b.dataset.m===(view?viewWin:winMin));
+  $('cAll').hidden=!view; $('cHold').hidden=!!view; $('cPos').hidden=!view||!viewWin||viewWin*60000>=view.meta.end-view.meta.start; $('cPos').value=viewPos;
   $('cHold').setAttribute('aria-pressed',holdT!==null); $('cHold').textContent=holdT===null?'Pause':'Resume';
   $('plots').innerHTML=sel.map(k=>`<div class="plot"><div><span>${SIG[k][0]}</span><b id="cv_${k}">--</b><span id="cr_${k}"></span></div><canvas id="cc_${k}" role="img" aria-label="${SIG[k][0]} over time"></canvas></div>`).join('');
   drawT=0;
 }
 const plotsEl=$('plots');
 plotsEl.onpointerdown=plotsEl.onpointermove=e=>{ if(e.type==='pointermove'&&e.pointerType!=='mouse'&&!e.buttons) return; touchX=e.clientX-plotsEl.getBoundingClientRect().left; drawT=0; };
-plotsEl.onpointerup=e=>{ if(e.pointerType!=='mouse') touchX=null; }; plotsEl.onpointerleave=plotsEl.onpointercancel=()=>{ touchX=null; };
+plotsEl.onpointerup=e=>{ if(e.pointerType!=='mouse'){ touchX=null; drawT=0; } }; plotsEl.onpointerleave=plotsEl.onpointercancel=()=>{ touchX=null; drawT=0; };
 
 const firstAt=(a,t)=>{ let lo=0,hi=a.length; while(lo<hi){ const m=lo+hi>>1; if(a[m]<t) lo=m+1; else hi=m; } return lo; };
 function niceScale(lo,hi,minSpan){
@@ -361,7 +381,7 @@ function niceScale(lo,hi,minSpan){
 const agoText=s=>s<60?s.toFixed(1)+' s ago':Math.floor(s/60)+' min '+String(Math.floor(s%60)).padStart(2,'0')+' s ago';
 const AX=46;   // room for the scale numbers
 function drawPlot(k,end,span,last){
-  const cv=$('cc_'+k), h=H[k]||{t:[],v:[]}, [,unit,dec,minSpan]=SIG[k], W=cv.clientWidth, Hh=cv.clientHeight, r=devicePixelRatio||1;
+  const cv=$('cc_'+k), h=(view?view.H:H)[k]||{t:[],v:[]}, [,unit,dec,minSpan]=SIG[k], W=cv.clientWidth, Hh=cv.clientHeight, r=devicePixelRatio||1;
   if(!W||!Hh) return;
   if(cv.width!==Math.round(W*r)||cv.height!==Math.round(Hh*r)){ cv.width=Math.round(W*r); cv.height=Math.round(Hh*r); }
   const c=cv.getContext('2d'); c.setTransform(r,0,0,r,0,0); c.clearRect(0,0,W,Hh);
@@ -375,9 +395,9 @@ function drawPlot(k,end,span,last){
   c.lineWidth=1; c.strokeStyle='#1f2833'; c.fillStyle='#97a3b1'; c.textAlign='right';
   for(let v=s.lo;v<=s.hi+s.step/2;v+=s.step){ const yy=Math.round(y(v))+.5; c.beginPath(); c.moveTo(AX,yy); c.lineTo(W-6,yy); c.stroke();
     if((bot-top)/((s.hi-s.lo)/s.step)>=14||v===s.lo||v>s.hi-s.step/2) c.fillText(v.toFixed(sd),AX-7,yy); }   // low plot: only the ends
-  if(last){ c.textAlign='center'; const n=winMin===5?5:3;
+  if(last){ c.textAlign='center'; const n=!view&&winMin===5?5:3;
     for(let i=0;i<=n;i++){ const ago=span*(1-i/n); c.textAlign=i===n?'right':i?'center':'left';
-      c.fillText(ago===0?(holdT===null?'now':'paused'):winMin===1?'-'+Math.round(ago/1000)+' s':'-'+Math.round(ago/60000)+' min',AX+(W-AX-6)*i/n,Hh-8); } }
+      c.fillText(view?clock(t0+span*i/n-view.meta.start):ago===0?(holdT===null?'now':'paused'):winMin===1?'-'+Math.round(ago/1000)+' s':'-'+Math.round(ago/60000)+' min',AX+(W-AX-6)*i/n,Hh-8); } }
   // the line: per pixel column first, lowest, highest and last reading, so 30 minutes stay fast and no spike is lost
   c.save(); c.beginPath(); c.rect(AX,0,W-AX,Hh); c.clip();
   c.strokeStyle=c.fillStyle='#7fdcf2'; c.lineWidth=2; c.lineJoin=c.lineCap='round'; c.beginPath();
@@ -399,7 +419,8 @@ function drawPlot(k,end,span,last){
     if(shown!==null){ c.fillStyle='#05080d'; c.beginPath(); c.arc(x(when),y(shown),6,0,7); c.fill(); c.fillStyle='#7fdcf2'; c.beginPath(); c.arc(x(when),y(shown),4,0,7); c.fill(); } }
   const old=touchX===null&&end-when>Math.max(STALE,4*(h.avg||0));
   text('cv_'+k,shown===null||old?'--':shown.toFixed(dec)+' '+unit);
-  text('cr_'+k,touchX!==null&&shown!==null?agoText((end-when)/1000):seen?'min '+sLo.toFixed(dec)+'  max '+sHi.toFixed(dec):'');
+  if(view&&touchX===null) text('cv_'+k,'');
+  text('cr_'+k,touchX!==null&&shown!==null?view?'at '+clock(when-view.meta.start):agoText((end-when)/1000):seen?'min '+sLo.toFixed(dec)+'  max '+sHi.toFixed(dec):'');
 }
 function curveWarning(){   // the warning lamps are hidden behind this screen
   const w=[], c=num('water_temp'), F=parseFaults(raw('faults'));
@@ -409,19 +430,133 @@ function curveWarning(){   // the warning lamps are hidden behind this screen
   return w.join(' · ');
 }
 function curveNote(now){
+  if(view) return 'Saved ride, '+rideName(view.meta)+(view.meta.demo?' (demo)':'')+', '+clock(view.meta.end-view.meta.start);
   if(demoTimer) return 'Demo data, not your bike';
   if(!(device&&device.gatt.connected)) return 'Not connected. Connect on the main screen first.';
   if(val('ecu')!==1) return 'The ECU is silent.';
   if(val('mode')==='sniff') return 'Listening to the scanner: it decides what is read.';
-  const f=raw('focus');
-  if(f&&f.split(',').slice().sort().join()===sel.slice().sort().join()) return 'Focus on. Other values are on hold.';
+  const f=raw('focus'), want=focusSel();
+  if(!want.length) return 'GPS speed comes from the phone.';
+  if(f&&f.split(',').sort().join()===want.sort().join()) return 'Focus on. Other values are on hold.';
   return now-openedT<4000?'Asking the ESP32 to focus…':'Normal reading order: no focus from the ESP32. It may need the new firmware.';
 }
 function renderCurves(now){
-  if(!curvesOpen||now-drawT<60) return; drawT=now;
-  if(offered()!==chipsFor) buildCurves(), drawT=now;
-  const warn=curveWarning(); text('cNote',warn?'⚠ '+warn:curveNote(now)); $('cNote').classList.toggle('warn',!!warn);
-  const end=holdT===null?now:holdT; sel.forEach((k,i)=>drawPlot(k,end,winMin*60000,i===sel.length-1));
+  if(!curvesOpen||(view?drawT:now-drawT<60)) return; drawT=now;
+  if(!view&&offered()!==chipsFor) buildCurves(), drawT=now;
+  const warn=view?'':curveWarning(); text('cNote',warn?'⚠ '+warn:(rec&&!view?'Recording '+clock(now-rec.meta.start)+'. ':'')+curveNote(now)); $('cNote').classList.toggle('warn',!!warn);
+  let end=holdT===null?now:holdT, span=winMin*60000;
+  if(view){ const {start,end:stop}=view.meta, all=Math.max(1000,stop-start); span=viewWin?Math.min(all,viewWin*60000):all; end=start+span+(all-span)*viewPos; }
+  sel.forEach((k,i)=>drawPlot(k,end,span,i===sel.length-1));
+}
+
+// ---------- ride recording ----------
+// Saved in the phone's own storage (IndexedDB): one "rides" entry with the summary, and the readings in "chunks",
+// written every 5 s, so a crash or an empty battery costs a few seconds at most. Nothing leaves the phone.
+// A reading is [time in ms, name, value]; name "_gap" marks a lost connection.
+let rec=null, dbP=null;
+const openDb=()=>dbP||(dbP=new Promise((ok,no)=>{
+  const q=indexedDB.open('vespa-rides',1);
+  q.onupgradeneeded=()=>{ q.result.createObjectStore('rides',{keyPath:'id'}); q.result.createObjectStore('chunks',{autoIncrement:true}).createIndex('ride','ride'); };
+  q.onsuccess=()=>ok(q.result); q.onerror=()=>{ dbP=null; no(q.error); };
+}));
+const done=tx=>new Promise((ok,no)=>{ tx.oncomplete=()=>ok(); tx.onerror=tx.onabort=()=>no(tx.error||new Error('storage error')); });
+const ask=q=>new Promise((ok,no)=>{ q.onsuccess=()=>ok(q.result); q.onerror=()=>no(q.error); });
+const SKIP={ecu:1,mode:1,focus:1,rep:1};
+function log(k,v,t){
+  if(!rec||SKIP[k]) return;
+  if(!SIG[k]){ if(rec.last[k]===v) return; rec.last[k]=v; }       // states: only when they change
+  if(k==='_gap'){ if(rec.gap) return; rec.gap=true; } else if(k!=='gps_speed') rec.gap=false;
+  rec.rows.push([t,k,v]); const m=rec.meta; m.end=t; m.n++;
+  if(k==='rpm') m.rpm=Math.max(m.rpm||0,v);
+  if(k==='water_temp') m.temp=Math.max(m.temp??-99,v);
+  if(k==='battery_voltage'){ m.batLo=Math.min(m.batLo??99,v); m.batHi=Math.max(m.batHi||0,v); }
+}
+function flushRide(){       // one write at a time, in order; rows that could not be written are tried again
+  const r=rec; if(!r) return Promise.resolve();
+  return r.busy=r.busy.then(async()=>{
+    if(!r.rows.length) return;
+    const rows=r.rows; r.rows=[];
+    try{ const tx=(await openDb()).transaction(['rides','chunks'],'readwrite'); tx.objectStore('chunks').add({ride:r.meta.id,rows}); tx.objectStore('rides').put({...r.meta}); await done(tx); r.fail=false; }
+    catch(e){ r.rows=rows.concat(r.rows); r.fail=true; showMsg('The ride could not be saved: '+(e&&e.message||e)+'. Free some storage on the phone. Still trying.'); }
+  });
+}
+function startRide(){
+  const live=device&&device.gatt.connected;
+  if(!live&&!demoTimer){ showMsg('Connect to the ESP32 first, then record. To try it out, press Demo data.'); return; }
+  const t=Date.now(); showMsg('');
+  rec={meta:{id:t,start:t,end:t,n:0,demo:!live},rows:[],last:{},gap:false,busy:Promise.resolve(),timer:setInterval(flushRide,5000)};
+  for(const k in V) if(!SIG[k]&&t-V[k].t<STALE) log(k,V[k].s,t);      // states as they are at the start
+  if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+  keepAwake();
+}
+async function stopRide(){
+  const r=rec; if(!r||r.stopping) return; r.stopping=true; clearInterval(r.timer);
+  const p=flushRide(); rec=null; await p;
+  if(r.fail){ r.stopping=false; if(!rec){ rec=r; r.timer=setInterval(flushRide,5000); } return; }   // keep it: nothing is thrown away
+  if(r.meta.n) showMsg('Ride saved: '+clock(r.meta.end-r.meta.start)+'. Find it under Rides.');
+  if(ridesOpen) listRides();
+}
+$('recBtn').onclick=()=>rec?stopRide():startRide();
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flushRide(); else if(rec) keepAwake(); });
+addEventListener('beforeunload',e=>{ if(rec){ flushRide(); e.preventDefault(); } });
+const clock=ms=>{ const s=Math.max(0,Math.floor(ms/1000)), p=x=>String(x).padStart(2,'0'); return (s>=3600?Math.floor(s/3600)+':'+p(Math.floor(s/60)%60):Math.floor(s/60))+':'+p(s%60); };
+const rideName=m=>new Date(m.start).toLocaleString([],{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+
+// ---------- saved rides ----------
+let ridesOpen=false;
+$('ridesBtn').onclick=()=>{ ridesOpen=true; $('rides').hidden=false; history.pushState({rides:1},''); listRides(); };
+$('rBack').onclick=()=>history.back();
+function closeRides(){ ridesOpen=false; $('rides').hidden=true; }
+async function listRides(){
+  const box=$('rideList');
+  try{
+    const all=(await ask((await openDb()).transaction('rides').objectStore('rides').getAll())).reverse();
+    box.innerHTML=all.length?all.map(m=>{ const now=rec&&rec.meta.id===m.id, x=[clock(m.end-m.start)];
+      if(m.rpm!==undefined) x.push('max '+m.rpm+' rpm'); if(m.batLo!==undefined) x.push(m.batLo.toFixed(1)+' to '+m.batHi.toFixed(1)+' V'); if(m.temp!==undefined) x.push('max '+m.temp+' °C');
+      return `<div class="ride"><b>${rideName(m)}${m.demo?' (demo)':''}${now?' (recording)':''}</b><span>${x.join(' · ')}</span><div><button data-do="view" data-id="${m.id}">View</button><button data-do="csv" data-id="${m.id}">CSV</button><button data-do="del" data-id="${m.id}" ${now?'disabled':''}>Delete</button></div></div>`; }).join('')
+      :'<p class="foot">No saved rides yet. Press Record on the main screen.</p>';
+  }catch(e){ box.textContent='The saved rides could not be read: '+(e&&e.message||e); }
+}
+async function loadRide(id){
+  if(rec&&rec.meta.id===id) await flushRide();
+  const tx=(await openDb()).transaction(['rides','chunks']);
+  const m=ask(tx.objectStore('rides').get(id)), c=ask(tx.objectStore('chunks').index('ride').getAll(id));
+  return {meta:await m, rows:(await c).flatMap(x=>x.rows)};
+}
+$('rideList').onclick=async e=>{
+  const id=+e.target.dataset.id, what=e.target.dataset.do; if(!what) return;
+  try{
+    if(what==='view') viewRide(await loadRide(id));
+    if(what==='csv'){ const r=await loadRide(id), a=document.createElement('a'), u=URL.createObjectURL(new Blob([rideCsv(r.rows,r.meta)],{type:'text/csv'}));
+      a.href=u; a.download='vespa-'+stamp(r.meta.start).replace(/[: ]/g,'-').slice(0,19)+(r.meta.demo?'-demo':'')+'.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000); }
+    if(what==='del'){ const m=await ask((await openDb()).transaction('rides').objectStore('rides').get(id));
+      if(!m||!confirm('Delete the ride of '+rideName(m)+'? This cannot be undone.')) return;
+      const tx=(await openDb()).transaction(['rides','chunks'],'readwrite'); tx.objectStore('rides').delete(id);
+      tx.objectStore('chunks').index('ride').openCursor(id).onsuccess=ev=>{ const c=ev.target.result; if(c){ c.delete(); c.continue(); } };
+      await done(tx); listRides(); }
+  }catch(err){ showMsg(''); alert('That did not work: '+(err&&err.message||err)); }
+};
+const stamp=t=>{ const d=new Date(t), p=(x,n=2)=>String(x).padStart(n,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+/* One line per moment with new readings. An empty cell means: not read at that moment. */
+function rideCsv(rows,meta){
+  const have=new Set(rows.map(r=>r[1])), lost=have.delete('_gap');
+  const keys=[...Object.keys(SIG).filter(k=>have.has(k)),...[...have].filter(k=>!SIG[k]).sort()], col=new Map(keys.map((k,i)=>[k,i+2]));
+  const unit=k=>SIG[k]?k+' ('+SIG[k][1]+')':k, q=s=>/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+  if(lost) col.set('_gap',keys.length+2);
+  const width=keys.length+2+(lost?1:0), out=[['time','seconds',...keys.map(unit),...(lost?['connection']:[])].map(q).join(',')];
+  let line=null, at=null; const put=()=>{ if(line) out.push(line.join(',')); };
+  for(const [t,k,v] of rows){
+    if(t!==at||line[col.get(k)]!==''){ put(); at=t; line=new Array(width).fill(''); line[0]=stamp(t); line[1]=((t-meta.start)/1000).toFixed(3); }
+    line[col.get(k)]=k==='_gap'?'lost':k==='faults'?q(faultText(v)):q(String(v));
+  }
+  put(); return '\ufeff'+out.join('\r\n')+'\r\n';
+}
+function faultText(s){ const F=parseFaults(s); return F.n?F.list.map(f=>f.code+' '+f.text+' ('+f.state+')').join('; '):'none'; }
+function viewRide({meta,rows}){
+  const h={}; for(const [t,k,v] of rows){ if(k==='_gap') breakLines(h); else if(SIG[k]) record(k,v,t,h); }
+  view={meta,H:h}; viewWin=0; viewPos=1; touchX=null;
+  if(!sel.some(k=>h[k])){ const first=Object.keys(SIG).find(k=>h[k]); if(first) sel=[first]; }
+  curvesOpen=true; $('curves').hidden=false; history.pushState({curves:1},''); buildCurves();
 }
 
 // ---------- drawing ----------
@@ -543,6 +678,7 @@ function render(){
     el.classList.toggle('word',typeof v!=='number');
   }
   renderCurves(now);
+  text('recBtn',rec?'Stop '+clock(now-rec.meta.start):'Record'); $('recBtn').classList.toggle('rec',!!rec);
   if(connected) setBle(ecu?'on':'warn',ecu?(device.name||'live'):'ECU silent');
   requestAnimationFrame(render);
 }
