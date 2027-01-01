@@ -140,6 +140,16 @@ const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX='6e400003-b5a3-f393-e0a
 const STALE=6000;
 const V={};                       // key -> {v: number|string, t: ms}
 const $=id=>document.getElementById(id);
+// Fast values arrive only a few times a second. Instead of jumping, each one moves to its new reading over
+// about the time until the next reading, so the needle keeps moving. It shows the true value about one reading late.
+const G={rpm:null,throttle_angle:null,vehicle_speed:null};
+for(const k in G) G[k]={from:0,to:0,t0:0,dur:1,gap:300,last:-1e9};
+const glideAt=(g,t)=>g.from+(g.to-g.from)*Math.min(1,(t-g.t0)/g.dur);
+function glideTo(g,v,t){
+  const dt=t-g.last; if(v===g.to&&dt<STALE) return;       // the ESP32 repeats every value every 2 s
+  if(dt<2000) g.gap+=(Math.max(80,dt)-g.gap)*(dt<g.gap?.5:.2);
+  g.from=dt<STALE?glideAt(g,t):v; g.to=v; g.t0=t; g.dur=Math.min(1200,g.gap*1.15); g.last=t;
+}
 let device=null, wantConnected=false, demoTimer=null, wakeLock=null;
 
 // ---------- incoming data ----------
@@ -148,7 +158,8 @@ function ingest(text){
   for(const tok of text.split(/[;\n]/)){
     const i=tok.indexOf('='); if(i<1) continue;
     const k=tok.slice(0,i).trim(), raw=tok.slice(i+1).trim();
-    V[k]={v:/^-?\d+(\.\d+)?$/.test(raw)?parseFloat(raw):raw, s:raw, t:now};
+    const v=/^-?\d+(\.\d+)?$/.test(raw)?parseFloat(raw):raw;
+    V[k]={v, s:raw, t:now}; if(G[k]&&typeof v==='number') glideTo(G[k],v,performance.now());
   }
 }
 const val=k=>{const e=V[k]; return e&&Date.now()-e.t<STALE?e.v:undefined;};
@@ -296,7 +307,8 @@ const T0=performance.now(), CALM=matchMedia('(prefers-reduced-motion:reduce)').m
 function sweepNow(){ const x=(performance.now()-T0-1300)/1300; return CALM||x>=1?null:x<=0?0:Math.sin(Math.PI*x); }
 const text=(id,t)=>{ const e=$(id); t=String(t); if(e.textContent!==t) e.textContent=t; };
 const num=k=>{ const v=val(k); return typeof v==='number'?v:null; };
-let rShown=0, ease=0, lastT=0;   // ease: share of the gap closed this frame, same speed at any frame rate
+const glide=k=>num(k)===null?null:glideAt(G[k],performance.now());
+let rShown=0, rText='--', rTextT=0, ease=0, lastT=0;   // ease: share of the gap closed this frame, same speed at any frame rate
 
 const ROWS=[['injection_time','Injection','ms',2],['actual_advance','Advance','°',1],['lambda_voltage','Lambda','mV',0],
   ['lambda_correction','λ trim','%',1],['min_rpm','Idle target','rpm',0],['mixture','Mixture'],['engine_mode','Mode'],
@@ -328,16 +340,17 @@ function render(){
   const now=Date.now();
   const pn=performance.now(); ease=1-Math.exp(-(pn-lastT)/75); lastT=pn;
   // speed (GPS) and trip
-  const gps=now-gpsT<5000?gpsSpeed:null, es=num('vehicle_speed'), sp=gps==null?es:gps, sw=sweepNow();
+  const gps=now-gpsT<5000?gpsSpeed:null, es=glide('vehicle_speed'), sp=gps==null?es:gps, sw=sweepNow();
   text('spdu',gps==null&&es!==null?'km/h (ECU)':'km/h');
   const et=raw('ecu_type'), ep=raw('ecu_part'); text('ecuType',et||ep?'ECU: '+[et,ep].filter(Boolean).join(', '):'');
   text('spd',sp==null?'--':Math.round(sp<2?0:sp)); text('trip',(tripM/1000).toFixed(1));
   text('clock',new Date(now).toTimeString().slice(0,5));
   // engine
-  const r=num('rpm'), air=num('air_temp');
-  rShown+=((r||0)-rShown)*ease; setRev(sw===null?rShown:sw*REV); text('rpmv',r===null?'--':Math.round(r));
+  const r=glide('rpm'), air=num('air_temp');
+  rShown+=((r||0)-rShown)*ease; setRev(sw===null?rShown:sw*REV);
+  if(r===null||rText==='--'||pn-rTextT>120){ rText=r===null?'--':Math.round(r/10)*10; rTextT=pn; } text('rpmv',rText);   // readable digits
   text('air',air===null?'--':Math.round(air)+' °C');
-  mTemp(num('water_temp'),sw); mBat(num('battery_voltage'),sw); mThr(num('throttle_angle'),sw);
+  mTemp(num('water_temp'),sw); mBat(num('battery_voltage'),sw); mThr(glide('throttle_angle'),sw);
   // warning lamps
   showFaults(raw('faults'));
   const ft=fanText(raw('fan_relay'));
